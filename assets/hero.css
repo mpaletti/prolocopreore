@@ -122,14 +122,6 @@
   text-wrap: pretty;
 }
 
-.hero-copy .photo-credit {
-  margin-top: 0.65rem;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: oklch(88% 0.01 250);
-  text-shadow: 0 1px 12px oklch(10% 0.01 255 / 0.7);
-}
-
 /* ---------- Controlli carosello ---------- */
 
 .hero-controls {
