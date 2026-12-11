@@ -276,6 +276,50 @@
     }
     .combo-wrap input { padding-right: 2.25rem; }
 
+    /* Data: campo di testo gg/mm/aaaa invece di <input type="date">, il cui formato
+       visibile dipende dalla lingua del browser (mm/dd/yyyy con browser in inglese)
+       e non è configurabile. Il date input nativo resta nascosto sotto il bottone
+       calendario e serve solo ad aprire il selettore con showPicker(). */
+    .date-wrap { position: relative; }
+    .date-wrap input[type="text"] { padding-right: 2.9rem; font-variant-numeric: tabular-nums; }
+    .date-picker-btn {
+      position: absolute;
+      top: 50%;
+      right: 0.3rem;
+      transform: translateY(-50%);
+      width: 2.25rem;
+      height: 2.25rem;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: background 0.2s var(--ease), color 0.2s var(--ease);
+    }
+    .date-picker-btn:hover { background: var(--ink-2); color: var(--text); }
+    .date-picker-native {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 2.25rem;
+      height: 0;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      pointer-events: none;
+      color-scheme: dark;
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     .rt-editor {
       min-height: 12rem;
       padding: 0.65rem 0.85rem;
@@ -526,7 +570,14 @@
           <div class="field-row">
             <div class="field">
               <label for="event-date">Data</label>
-              <input id="event-date" name="event_date" type="date" required>
+              <div class="date-wrap">
+                <input id="event-date" name="event_date" type="text" inputmode="numeric" autocomplete="off" placeholder="gg/mm/aaaa" maxlength="10" required aria-describedby="event-date-hint">
+                <button type="button" class="date-picker-btn" id="event-date-btn" aria-label="Scegli la data dal calendario" title="Calendario">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+                </button>
+                <input type="date" id="event-date-picker" class="date-picker-native" tabindex="-1" aria-hidden="true">
+              </div>
+              <span class="visually-hidden" id="event-date-hint">Formato giorno, mese, anno</span>
             </div>
             <div class="field">
               <label for="event-time">Ora</label>
@@ -597,6 +648,8 @@
     var sizeDecBtn = rtToolbar.querySelector('[data-size-delta="-2"]');
     var dateInput = document.getElementById('event-date');
     var timeInput = document.getElementById('event-time');
+    var datePicker = document.getElementById('event-date-picker');
+    var datePickerBtn = document.getElementById('event-date-btn');
     var locationInput = document.getElementById('event-location');
     var photoInput = document.getElementById('event-photo');
     var photosPreview = document.getElementById('photos-preview');
@@ -1078,7 +1131,7 @@
       descriptionEditor.innerHTML = isRichText(ev.description)
         ? sanitizeRichText(ev.description)
         : plainToRichHtml(ev.description);
-      dateInput.value = duplicate ? '' : (ev.event_date || '');
+      dateInput.value = duplicate ? '' : isoToDmy(ev.event_date);
       timeInput.value = ev.start_time ? ev.start_time.slice(0, 5) : '';
       locationInput.value = ev.location || '';
 
@@ -1321,6 +1374,58 @@
 
     cancelEditBtn.addEventListener('click', resetForm);
 
+    // --- Campo data gg/mm/aaaa (vedi CSS .date-wrap) ---
+    function isoToDmy(iso) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+      return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+    }
+
+    // Accetta anche separatori - o . e giorno/mese a una cifra (es. 5.7.2027).
+    // Restituisce '' se la data non esiste (es. 31/02).
+    function dmyToIso(str) {
+      var m = /^\s*(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})\s*$/.exec(str || '');
+      if (!m) return '';
+      var d = +m[1], mo = +m[2], y = +m[3];
+      var dt = new Date(y, mo - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+      var pad = function (n) { return String(n).padStart(2, '0'); };
+      return y + '-' + pad(mo) + '-' + pad(d);
+    }
+
+    // Inserisce le barre mentre si digitano solo cifre (25072027 -> 25/07/2027).
+    // Non tocca l'input se si sta cancellando o se l'utente usa già un separatore.
+    dateInput.addEventListener('input', function (e) {
+      if (e.inputType && e.inputType.indexOf('delete') === 0) return;
+      // "//" nasce se si digita la barra subito dopo quella inserita in automatico.
+      var v = dateInput.value.replace(/\/{2,}/g, '/');
+      dateInput.value = v;
+      if (/[^\d\/]/.test(v)) return;
+      if (/^\d\//.test(v) || /\/\d\//.test(v)) return; // giorno/mese a una cifra: lascia fare
+      var digits = v.replace(/\D/g, '').slice(0, 8);
+      var out = digits.slice(0, 2);
+      if (digits.length >= 2) out += '/' + digits.slice(2, 4);
+      if (digits.length >= 4) out += '/' + digits.slice(4);
+      dateInput.value = out;
+    });
+
+    dateInput.addEventListener('blur', function () {
+      var iso = dmyToIso(dateInput.value);
+      if (iso) dateInput.value = isoToDmy(iso); // normalizza 5.7.2027 -> 05/07/2027
+    });
+
+    datePickerBtn.addEventListener('click', function () {
+      datePicker.value = dmyToIso(dateInput.value);
+      if (typeof datePicker.showPicker === 'function') {
+        try { datePicker.showPicker(); return; } catch (err) { /* fallback sotto */ }
+      }
+      dateInput.focus();
+    });
+
+    datePicker.addEventListener('change', function () {
+      if (datePicker.value) dateInput.value = isoToDmy(datePicker.value);
+      dateInput.focus();
+    });
+
     eventForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       eventError.hidden = true;
@@ -1332,7 +1437,8 @@
         var subtitle = subtitleInput.value.trim();
         var description = sanitizeRichText(descriptionEditor.innerHTML);
         if (!richTextToPlain(description)) description = '';
-        var eventDate = dateInput.value;
+        var eventDate = dmyToIso(dateInput.value);
+        if (dateInput.value.trim() && !eventDate) throw new Error('Data non valida: usa il formato gg/mm/aaaa, ad esempio 25/07/2027.');
         var startTime = timeInput.value || null;
         var location = locationInput.value.trim();
 
