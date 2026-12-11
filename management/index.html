@@ -441,6 +441,10 @@
     @media (max-width: 640px) {
       .field-row { grid-template-columns: 1fr; }
       .link-row { grid-template-columns: 1fr; }
+      /* Tre azioni (Modifica/Duplica/Elimina) su una riga a larghezza piena:
+         con flex-wrap "Elimina" finiva da solo sulla seconda riga. */
+      .admin-list-actions { flex-wrap: nowrap; }
+      .admin-list-actions .btn { flex: 1 1 0; min-width: 0; padding-inline: 0.5rem; }
     }
   </style>
 </head>
