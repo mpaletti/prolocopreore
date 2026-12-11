@@ -417,7 +417,7 @@
     .admin-list-info { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
     .admin-list-info strong { font-size: 1.05rem; letter-spacing: -0.01em; }
     .admin-list-info .muted { font-size: 0.85rem; }
-    .admin-list-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+    .admin-list-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
 
     /* Lista eventi affiancata al form invece che sotto: con pochi eventi l'anno,
        vederli senza scorrere tutto il form conta più di risparmiare una colonna. */
@@ -1052,20 +1052,29 @@
       renderPhotoPreviews();
       photoInput.value = '';
       cancelEditBtn.hidden = true;
+      cancelEditBtn.textContent = 'Annulla modifica';
       eventError.hidden = true;
       highlightEditingRow();
     }
 
-    function startEdit(ev) {
-      editingEvent = ev;
+    function startEdit(ev) { fillForm(ev, false); }
+
+    // Duplica: precompila il form con i dati di un evento esistente ma lo salva come
+    // NUOVO (editingEvent resta null), così l'originale resta nello storico. La data
+    // viene svuotata apposta: è obbligatoria, quindi va scelta prima di salvare ed
+    // evita di creare per sbaglio un doppione nello stesso giorno.
+    function startDuplicate(ev) { fillForm(ev, true); }
+
+    function fillForm(ev, duplicate) {
+      editingEvent = duplicate ? null : ev;
       highlightEditingRow();
-      formTitle.textContent = 'Modifica evento';
+      formTitle.textContent = duplicate ? 'Nuovo evento (copia di "' + ev.title + '")' : 'Modifica evento';
       titleInput.value = ev.title || '';
       subtitleInput.value = ev.subtitle || '';
       descriptionEditor.innerHTML = isRichText(ev.description)
         ? sanitizeRichText(ev.description)
         : plainToRichHtml(ev.description);
-      dateInput.value = ev.event_date || '';
+      dateInput.value = duplicate ? '' : (ev.event_date || '');
       timeInput.value = ev.start_time ? ev.start_time.slice(0, 5) : '';
       locationInput.value = ev.location || '';
 
@@ -1080,13 +1089,15 @@
       clearPhotoItems();
       photoInput.value = '';
       getPhotos(ev).forEach(function (p) {
-        photoItems.push({ kind: 'existing', url: p.url, path: p.path || null, thumb_url: p.thumb_url || null, thumb_path: p.thumb_path || null });
+        photoItems.push({ kind: duplicate ? 'copy' : 'existing', url: p.url, path: p.path || null, thumb_url: p.thumb_url || null, thumb_path: p.thumb_path || null });
       });
       renderPhotoPreviews();
 
       cancelEditBtn.hidden = false;
+      cancelEditBtn.textContent = duplicate ? 'Annulla duplicazione' : 'Annulla modifica';
       eventError.hidden = true;
       eventFormPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (duplicate) dateInput.focus({ preventScroll: true });
     }
 
     // Safari NON restituisce null da canvas.toBlob(cb, 'image/webp') se non supporta
@@ -1156,6 +1167,34 @@
       return { photo_url: pub.data.publicUrl, photo_path: mainPath, thumb_url: pubThumb.data.publicUrl, thumb_path: thumbPath };
     }
 
+    // Le foto di un evento duplicato vanno copiate in file nuovi: se i due eventi
+    // condividessero gli stessi path, eliminarne uno cancellerebbe dallo storage
+    // anche le foto dell'altro. Si scaricano dall'URL pubblico e si ricaricano così
+    // come sono (niente ri-compressione); basta la policy INSERT già esistente.
+    async function fetchBlob(url) {
+      var res = await fetch(url);
+      if (!res.ok) throw new Error('Impossibile copiare una foto dell\'evento originale.');
+      return res.blob();
+    }
+
+    function extOf(pathOrUrl) {
+      var m = /\.(\w+)(?:\?.*)?$/.exec(pathOrUrl || '');
+      return m ? '.' + m[1].toLowerCase() : '.jpg';
+    }
+
+    async function copyPhoto(item) {
+      var mainBlob = await fetchBlob(item.url);
+      if (!item.thumb_url) {
+        // Foto vecchie senza miniatura: si rigenerano entrambe le varianti.
+        return uploadPhoto(await encodeSizes(mainBlob));
+      }
+      var thumbBlob = await fetchBlob(item.thumb_url);
+      return uploadPhoto({
+        main: { blob: mainBlob, mime: mainBlob.type || 'image/jpeg', ext: extOf(item.path || item.url) },
+        thumb: { blob: thumbBlob, mime: thumbBlob.type || 'image/jpeg', ext: extOf(item.thumb_path || item.thumb_url) }
+      });
+    }
+
     async function deletePhoto(paths) {
       var list = (Array.isArray(paths) ? paths : [paths]).filter(Boolean);
       if (!list.length) return;
@@ -1214,8 +1253,9 @@
             '<div class="admin-list-main">' + thumbHtml +
             '<div class="admin-list-info"><strong>' + escapeHtml(ev.title) + '</strong><span class="muted">' + escapeHtml(meta) + '</span></div>' +
             '</div>' +
-            '<div class="admin-list-actions"><button type="button" class="btn btn-ghost edit-btn">Modifica</button><button type="button" class="btn btn-danger delete-btn">Elimina</button></div>';
+            '<div class="admin-list-actions"><button type="button" class="btn btn-ghost edit-btn">Modifica</button><button type="button" class="btn btn-ghost duplicate-btn" title="Crea un nuovo evento partendo da questo">Duplica</button><button type="button" class="btn btn-danger delete-btn">Elimina</button></div>';
           li.querySelector('.edit-btn').addEventListener('click', function () { startEdit(ev); });
+          li.querySelector('.duplicate-btn').addEventListener('click', function () { startDuplicate(ev); });
           li.querySelector('.delete-btn').addEventListener('click', function () { handleDelete(ev); });
           eventsList.appendChild(li);
         });
@@ -1296,10 +1336,11 @@
             finalPhotos.push({ url: item.url, path: item.path, thumb_url: item.thumb_url || undefined, thumb_path: item.thumb_path || undefined });
             if (item.path) keptPaths.push(item.path);
           } else {
-            eventStatus.textContent = 'Caricamento foto ' + (i + 1) + ' di ' + photoItems.length + '…';
+            eventStatus.textContent = (item.kind === 'copy' ? 'Copia foto ' : 'Caricamento foto ') + (i + 1) + ' di ' + photoItems.length + '…';
             eventStatus.hidden = false;
-            var sizes = await encodeSizes(item.file);
-            var uploaded = await uploadPhoto(sizes);
+            var uploaded = item.kind === 'copy'
+              ? await copyPhoto(item)
+              : await uploadPhoto(await encodeSizes(item.file));
             finalPhotos.push({ url: uploaded.photo_url, path: uploaded.photo_path, thumb_url: uploaded.thumb_url, thumb_path: uploaded.thumb_path });
           }
         }
