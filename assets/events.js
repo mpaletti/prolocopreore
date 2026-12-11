@@ -148,7 +148,13 @@ export function initEvents(opts) {
     }
     modalDesc.hidden = !ev.description;
 
-    var links = Array.isArray(ev.links) ? ev.links : [];
+    // Difesa anche in lettura: link salvati prima della normalizzazione lato admin
+    // potevano essere senza schema (link relativo rotto) o con schemi non ammessi.
+    var links = (Array.isArray(ev.links) ? ev.links : []).map(function (l) {
+      var url = String((l && l.url) || '').trim();
+      if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+      return /^(https?:|mailto:|tel:)/i.test(url) ? { label: l.label, url: url, style: l.style } : null;
+    }).filter(Boolean);
     if (links.length) {
       modalLinks.innerHTML = links.map(function (l) {
         var isButton = l.style === 'button';

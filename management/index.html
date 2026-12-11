@@ -1195,21 +1195,36 @@
       });
     }
 
+    // Il form ha novalidate, quindi type="url" non blocca nulla: "www.sito.it" senza
+    // schema diventerebbe un link relativo rotto sul sito pubblico. Si aggiunge https://
+    // e si rifiutano schemi diversi da http(s)/mailto/tel (es. javascript:).
+    function normalizeUrl(raw) {
+      var url = String(raw || '').trim();
+      if (!url) return '';
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+      if (!/^(https?:|mailto:|tel:)/i.test(url)) throw new Error('Link non valido: ' + url);
+      return url;
+    }
+
     async function deletePhoto(paths) {
       var list = (Array.isArray(paths) ? paths : [paths]).filter(Boolean);
       if (!list.length) return;
-      await supabase.storage.from('event-photos').remove(list);
+      // Errore solo loggato: la riga dell'evento è già salvata/eliminata, un file
+      // rimasto orfano nello storage non deve far fallire l'operazione.
+      var res = await supabase.storage.from('event-photos').remove(list);
+      if (res.error) console.warn('Foto non eliminate dallo storage:', list, res.error);
     }
 
     async function handleDelete(ev) {
       if (!confirm('Eliminare l\'evento "' + ev.title + '"? L\'operazione non è reversibile.')) return;
       try {
+        // Prima la riga, poi le foto: se la delete fallisce l'evento resta intatto.
+        var res = await supabase.from('events').delete().eq('id', ev.id);
+        if (res.error) throw res.error;
         var photos = getPhotos(ev);
         for (var i = 0; i < photos.length; i++) {
           await deletePhoto([photos[i].path, photos[i].thumb_path]);
         }
-        var res = await supabase.from('events').delete().eq('id', ev.id);
-        if (res.error) throw res.error;
         if (editingEvent && editingEvent.id === ev.id) resetForm();
         await loadEventsList();
       } catch (err) {
@@ -1322,7 +1337,7 @@
         var links = Array.prototype.slice.call(linksRows.querySelectorAll('.link-row')).map(function (row) {
           return {
             label: row.querySelector('.link-label').value.trim(),
-            url: row.querySelector('.link-url').value.trim(),
+            url: normalizeUrl(row.querySelector('.link-url').value),
             style: row.querySelector('.link-style').value === 'button' ? 'button' : 'link'
           };
         }).filter(function (l) { return l.url; });
@@ -1345,14 +1360,6 @@
           }
         }
 
-        // Elimina dallo storage le foto esistenti che sono state rimosse dalla galleria.
-        var oldPhotos = editingEvent ? getPhotos(editingEvent) : [];
-        for (var j = 0; j < oldPhotos.length; j++) {
-          if (oldPhotos[j].path && keptPaths.indexOf(oldPhotos[j].path) < 0) {
-            await deletePhoto([oldPhotos[j].path, oldPhotos[j].thumb_path]);
-          }
-        }
-
         var payload = {
           title: title,
           subtitle: subtitle || null,
@@ -1371,6 +1378,15 @@
           : await supabase.from('events').insert(payload);
 
         if (result.error) throw result.error;
+
+        // Solo DOPO il salvataggio riuscito: elimina dallo storage le foto rimosse dalla
+        // galleria. Farlo prima lasciava l'evento con foto rotte se l'update falliva.
+        var oldPhotos = editingEvent ? getPhotos(editingEvent) : [];
+        for (var j = 0; j < oldPhotos.length; j++) {
+          if (oldPhotos[j].path && keptPaths.indexOf(oldPhotos[j].path) < 0) {
+            await deletePhoto([oldPhotos[j].path, oldPhotos[j].thumb_path]);
+          }
+        }
 
         eventStatus.textContent = 'Evento salvato.';
         eventStatus.hidden = false;

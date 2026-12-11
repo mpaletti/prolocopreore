@@ -73,6 +73,34 @@ create policy "event photos delete" on storage.objects
 -- alter table public.events add column if not exists subtitle text;
 
 -- ---------------------------------------------------------------------------
+-- MIGRAZIONE: policy dello storage riservate all'admin (come la tabella events)
+-- e SELECT per l'admin sul bucket.
+-- 1) Le policy sopra ammettono QUALSIASI utente autenticato: oggi è solo l'admin
+--    perché le registrazioni sono chiuse, ma basta riaprirle per errore.
+-- 2) Senza una policy SELECT, storage.remove() non trova i file e non elimina
+--    nulla (senza errore): eliminando eventi o foto i file restano orfani nel
+--    bucket. La SELECT è solo per l'admin: gli anonimi continuano a NON poter
+--    elencare il bucket (le foto restano leggibili via URL pubblico).
+-- Sostituisci 'ADMIN-EMAIL' ed esegui una tantum nel SQL Editor.
+-- ---------------------------------------------------------------------------
+-- drop policy if exists "event photos insert" on storage.objects;
+-- drop policy if exists "event photos update" on storage.objects;
+-- drop policy if exists "event photos delete" on storage.objects;
+-- drop policy if exists "event photos admin select" on storage.objects;
+-- create policy "event photos admin select" on storage.objects
+--   for select to authenticated
+--   using (bucket_id = 'event-photos' and (select auth.jwt() ->> 'email') = 'ADMIN-EMAIL');
+-- create policy "event photos insert" on storage.objects
+--   for insert to authenticated
+--   with check (bucket_id = 'event-photos' and (select auth.jwt() ->> 'email') = 'ADMIN-EMAIL');
+-- create policy "event photos update" on storage.objects
+--   for update to authenticated
+--   using (bucket_id = 'event-photos' and (select auth.jwt() ->> 'email') = 'ADMIN-EMAIL');
+-- create policy "event photos delete" on storage.objects
+--   for delete to authenticated
+--   using (bucket_id = 'event-photos' and (select auth.jwt() ->> 'email') = 'ADMIN-EMAIL');
+
+-- ---------------------------------------------------------------------------
 -- KEEP-ALIVE: evita la pausa automatica del progetto (piano free, 7 giorni).
 -- Il workflow .github/workflows/keepalive.yml chiama la funzione keepalive()
 -- che fa una SCRITTURA reale (upsert di un timestamp): una semplice SELECT
