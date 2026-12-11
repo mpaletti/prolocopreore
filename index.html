@@ -31,7 +31,7 @@
        rischieremmo di scaricare sia il 2048w (fallback) sia l'1280w (scelto dal
        browser che capisce imagesrcset) per la stessa immagine LCP. -->
   <link rel="preload" as="image" fetchpriority="high"
-        imagesrcset="/assets/pozfest-01-tavoli-1280.webp 1280w, /assets/pozfest-01-tavoli.webp 2048w"
+        imagesrcset="/assets/proloco-giochi-disegno-1280.webp 1280w, /assets/proloco-giochi-disegno.webp 2000w"
         imagesizes="100vw">
   <link rel="preconnect" href="https://tnxkxgaczwkkkrdiusdz.supabase.co" crossorigin>
   <link rel="preconnect" href="https://tnxkxgaczwkkkrdiusdz.supabase.co">
@@ -160,14 +160,14 @@
     <section class="hero" id="carosello" aria-roledescription="carosello" aria-label="Fotografie dagli eventi della Pro Loco">
       <div class="slides">
         <div class="slide is-active" role="group" aria-roledescription="diapositiva" aria-label="1 di 10">
-          <img src="/assets/pozfest-01-tavoli.webp" srcset="/assets/pozfest-01-tavoli-1280.webp 1280w, /assets/pozfest-01-tavoli.webp 2048w" sizes="100vw" width="2048" height="1363" alt="I tavoli della festa al tramonto tra i gazebo della Pro Loco e i filari di luci, con le montagne sullo sfondo" fetchpriority="high" decoding="async">
+          <img src="/assets/proloco-giochi-disegno.webp" srcset="/assets/proloco-giochi-disegno-1280.webp 1280w, /assets/proloco-giochi-disegno.webp 2000w" sizes="100vw" width="2000" height="1335" alt="Al tavolo dei giochi di una volta, un bambino con gli occhiali da sole arancioni disegna la scritta PRO LOCO a lettere grandi su un quaderno" fetchpriority="high" decoding="async">
         </div>
         <!-- Slide 2-10: solo data-src/data-srcset. Sono impilate a inset:0 nel viewport
              quindi loading="lazy" sarebbe un no-op; il carosello (warm(), pag. sotto)
              promuove ciascuna al vero src solo quando serve, per non scaricare ~1,6 MiB
              di foto insieme al primo paint. -->
         <div class="slide" role="group" aria-roledescription="diapositiva" aria-label="2 di 10" aria-hidden="true">
-          <img data-src="/assets/pozfest-08-costine.webp" data-srcset="/assets/pozfest-08-costine-1280.webp 1280w, /assets/pozfest-08-costine.webp 2048w" data-sizes="100vw" width="2048" height="1365" alt="Costine alla griglia con patatine su un vassoio giallo" decoding="async">
+          <img data-src="/assets/pozfest-01-tavoli.webp" data-srcset="/assets/pozfest-01-tavoli-1280.webp 1280w, /assets/pozfest-01-tavoli.webp 2048w" data-sizes="100vw" width="2048" height="1363" alt="I tavoli della festa al tramonto tra i gazebo della Pro Loco e i filari di luci, con le montagne sullo sfondo" decoding="async">
         </div>
         <div class="slide" role="group" aria-roledescription="diapositiva" aria-label="3 di 10" aria-hidden="true">
           <img data-src="/assets/pozfest-03-dj.webp" data-srcset="/assets/pozfest-03-dj-1280.webp 1280w, /assets/pozfest-03-dj.webp 2048w" data-sizes="100vw" width="2048" height="1363" alt="Il dj alla console del POZFEST tra i fasci di luce blu, davanti al pubblico che balla" decoding="async">
